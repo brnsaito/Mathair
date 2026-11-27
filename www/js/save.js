@@ -14,6 +14,7 @@
       forge: { warrior: 0, mage: 0, archer: 0, rogue: 0 },
       emblems: { any: 1, warrior: 0, mage: 0, archer: 0, rogue: 0 },
       heroes: [],
+      commander: null,
       seen: {},
       settings: { sound: true, shake: true },
       flags: {},

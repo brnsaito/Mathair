@@ -35,6 +35,8 @@
   // multiplicador de dano dos heróis por classe (equilíbrio)
   MD.HERO_DMG = { warrior: 2.5, mage: 0.8, archer: 0.45, rogue: 0.55 };
   MD.HERO_TIER = 5; // ao chegar no nível 5, ganha um Emblema de Herói
+  // posição do Comandante na muralha (entre as pistas 2 e 3)
+  MD.CMD_POS = { x: 322, y: 556 };
 
   // ---------- Classes ----------
   MD.CLASSES = {
@@ -142,23 +144,23 @@
   MD.MONSTERS = {
     goblin: { name: 'Goblin', hp: 40, speed: 40, atk: 6, dmg: 1, gold: 3, desc: 'Pequeno, covarde e sempre em bando.' },
     kobold: { name: 'Kobold', hp: 26, speed: 54, atk: 4, dmg: 1, gold: 2, desc: 'Reptiliano ágil que venera dragões.' },
-    wolf: { name: 'Lobo', hp: 34, speed: 74, atk: 7, dmg: 1, gold: 3, tags: ['fast'], desc: 'Caça em matilha. Muito rápido.' },
+    wolf: { name: 'Lobo', hp: 34, speed: 74, atk: 7, dmg: 1, gold: 3, tags: ['fast', 'beast'], desc: 'Caça em matilha. Muito rápido.' },
     hobgoblin: { name: 'Senhor Hobgoblin', hp: 1100, speed: 20, atk: 30, dmg: 8, gold: 60, armor: 0.3, boss: true, summon: 'goblin', desc: 'Senhor da guerra disciplinado. Convoca goblins.' },
 
-    zombie: { name: 'Zumbi', hp: 85, speed: 25, atk: 10, dmg: 1, gold: 4, desc: 'Lento, mas difícil de derrubar.' },
-    spider: { name: 'Aranha Gigante', hp: 52, speed: 58, atk: 8, dmg: 1, gold: 3, tags: ['fast'], desc: 'Oito patas e veneno.' },
+    zombie: { name: 'Zumbi', hp: 85, speed: 25, atk: 10, dmg: 1, gold: 4, tags: ['undead'], desc: 'Lento, mas difícil de derrubar.' },
+    spider: { name: 'Aranha Gigante', hp: 52, speed: 58, atk: 8, dmg: 1, gold: 3, tags: ['fast', 'beast'], desc: 'Oito patas e veneno.' },
     harpy: { name: 'Harpia', hp: 46, speed: 46, atk: 6, dmg: 1, gold: 4, flying: true, desc: 'Voa sobre os guerreiros. Arqueiros são ótimos contra ela.' },
     greenhag: { name: 'Bruxa Verde', hp: 1900, speed: 18, atk: 30, dmg: 10, gold: 90, mres: 0.25, boss: true, summon: 'spider', heal: true, tags: ['caster'], desc: 'Bruxa do pântano. Cura seus aliados e invoca aranhas.' },
 
-    skeleton: { name: 'Esqueleto', hp: 58, speed: 36, atk: 8, dmg: 1, gold: 3, armor: 0.2, desc: 'Ossos animados por magia sombria.' },
-    bat: { name: 'Morcego Gigante', hp: 34, speed: 72, atk: 4, dmg: 1, gold: 3, flying: true, tags: ['fast'], desc: 'Voa rápido por cima das defesas.' },
-    ghoul: { name: 'Carniçal', hp: 75, speed: 58, atk: 12, dmg: 1, gold: 4, tags: ['fast'], desc: 'Morto-vivo faminto e veloz.' },
-    skelknight: { name: 'Cavaleiro Esqueleto', hp: 130, speed: 26, atk: 14, dmg: 2, gold: 6, armor: 0.55, desc: 'Armadura pesada: use magia!' },
-    lich: { name: 'Lich', hp: 3200, speed: 16, atk: 40, dmg: 12, gold: 130, mres: 0.35, boss: true, summon: 'skeleton', tags: ['caster'], desc: 'Arquimago morto-vivo. Ergue esqueletos sem parar.' },
+    skeleton: { name: 'Esqueleto', hp: 58, speed: 36, atk: 8, dmg: 1, gold: 3, armor: 0.2, tags: ['undead'], desc: 'Ossos animados por magia sombria.' },
+    bat: { name: 'Morcego Gigante', hp: 34, speed: 72, atk: 4, dmg: 1, gold: 3, flying: true, tags: ['fast', 'beast'], desc: 'Voa rápido por cima das defesas.' },
+    ghoul: { name: 'Carniçal', hp: 75, speed: 58, atk: 12, dmg: 1, gold: 4, tags: ['fast', 'undead'], desc: 'Morto-vivo faminto e veloz.' },
+    skelknight: { name: 'Cavaleiro Esqueleto', hp: 130, speed: 26, atk: 14, dmg: 2, gold: 6, armor: 0.55, tags: ['undead'], desc: 'Armadura pesada: use magia!' },
+    lich: { name: 'Lich', hp: 3200, speed: 16, atk: 40, dmg: 12, gold: 130, mres: 0.35, boss: true, summon: 'skeleton', tags: ['caster', 'undead'], desc: 'Arquimago morto-vivo. Ergue esqueletos sem parar.' },
 
     orc: { name: 'Orc', hp: 115, speed: 34, atk: 14, dmg: 1, gold: 4, desc: 'Guerreiro brutal das montanhas.' },
     orcshaman: { name: 'Xamã Orc', hp: 80, speed: 30, atk: 6, dmg: 1, gold: 6, heal: true, tags: ['caster'], desc: 'Cura os aliados. Mande o ladino!' },
-    griffon: { name: 'Grifo', hp: 150, speed: 56, atk: 10, dmg: 2, gold: 6, flying: true, desc: 'Fera alada majestosa.' },
+    griffon: { name: 'Grifo', hp: 150, speed: 56, atk: 10, dmg: 2, gold: 6, flying: true, tags: ['beast'], desc: 'Fera alada majestosa.' },
     ogre: { name: 'Ogro', hp: 330, speed: 21, atk: 26, dmg: 3, gold: 10, desc: 'Montanha de músculos.' },
     hillgiant: { name: 'Gigante da Colina', hp: 6200, speed: 15, atk: 70, dmg: 15, gold: 200, armor: 0.25, boss: true, summon: 'orc', desc: 'Arremessa pedras e esmaga muralhas.' },
 
@@ -180,8 +182,8 @@
   MD.TOTAL_STAGES = MD.REGIONS.length * MD.STAGES_PER_REGION;
 
   // Multiplicador de vida dos inimigos por estágio.
-  // Gerado por tools/table.js: 50% do limite que um bot "perfeito" vence com 1 herói.
-  MD.HP_TABLE = [3.52, 2.79, 3.11, 2.85, 3.21, 1.59, 2.97, 3.91, 3.6, 3.13, 4.54, 2.35, 4.53, 4.6, 2.97, 3.58, 3, 1.94, 5.5, 2.52, 5.38, 5.44, 5.46, 2.43, 22.45, 6.84, 4.93, 5.35, 5.2, 1.35];
+  // Gerado por tools/table.js: 50% do limite que um bot "perfeito" vence com 1 herói + Comandante.
+  MD.HP_TABLE = [5.24, 4.56, 4.19, 4.32, 4.75, 2.47, 5.93, 7.65, 6.81, 7.04, 9.73, 4.1, 10.16, 13.54, 10.64, 12.03, 13.96, 10.13, 25.61, 9.39, 17.17, 17.98, 18.3, 8.41, 79.85, 22, 21.63, 22.5, 25.51, 4.56];
   MD.TUTORIAL_EASE = [0.45, 0.7, 0.85];
   MD.stageHpMul = (s) => MD.HP_TABLE[s - 1] * (MD.TUTORIAL_EASE[s - 1] || 1);
 

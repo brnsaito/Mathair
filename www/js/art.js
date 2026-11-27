@@ -204,14 +204,30 @@
     const T = MD.TIERS[Math.min(tier, 7)];
     const look = Object.assign({}, CLS_LOOK[cls]);
     const race = o.race ? MD.RACES[o.race] : null;
+    if (o.look) Object.assign(look, o.look);
     if (race) {
       look.skin = race.skin;
-      look.hair = race.hair;
+      if (!(o.look && o.look.hair && !o.commander)) look.hair = race.hair;
     }
     const trim = T.color;
     const rk = o.race;
 
     shadowEllipse(c, 24, 7);
+
+    // ---- estandarte do Comandante ----
+    if (o.commander) {
+      line(c, [-34, 2, -34, -132], 6, OL);
+      line(c, [-34, 2, -34, -132], 3.2, '#8a5a2b');
+      cel(c, (p) => S.circle(p, -34, -134, 5), '#ffd23f', { lw: 2 });
+      cel(c, (p) => {
+        p.moveTo(-32, -126);
+        p.lineTo(4, -122);
+        p.quadraticCurveTo(-2, -108, 6, -94);
+        p.lineTo(-32, -90);
+        p.closePath();
+      }, look.sec, { dx: 2, dy: -2 });
+      star(c, -14, -108, 7, '#ffd23f');
+    }
 
     // ---- camada de trás ----
     if (tier >= 3 || o.hero) {
@@ -225,13 +241,13 @@
         p.lineTo(-12, -8);
         p.lineTo(-22, -4);
         p.quadraticCurveTo(-26, -18, -13, -40);
-      }, o.hero ? '#ffd23f' : trim, { dx: 3, dy: -2 });
+      }, o.commander ? look.sec : o.hero ? '#ffd23f' : trim, { dx: 3, dy: -2 });
     }
     if (rk === 'tiefling') {
       line(c, [10, -14, 24, -10, 28, -22], 3.5, OL);
       line(c, [10, -14, 24, -10, 28, -22], 1.8, look.skin);
     }
-    if (cls === 'archer') {
+    if (cls === 'archer' && !o.weapon) {
       // aljava
       cel(c, (p) => S.rrect(p, 8, -56, 10, 30, 4), '#8a5a2b');
       line(c, [11, -56, 9, -64], 2.5, OL);
@@ -350,7 +366,12 @@
     }
 
     // ---- capacete / chapéu / capuz ----
-    if (cls === 'warrior') {
+    if (o.headgear === 'circlet') {
+      cel(c, (p) => S.poly(p, [-hr - 2, hy + 6, -18, hy - 14, -8, hy - 6, 0, hy - 16, 8, hy - 6, 18, hy - 14, hr + 2, hy + 6, hr + 3, hy - 14, -hr - 3, hy - 14]), look.hair, { dx: 3 });
+      cel(c, (p) => S.rrect(p, -hr, hy - 12, hr * 2, 5, 2), '#ffd23f', { lw: 1.8 });
+      star(c, 0, hy - 10, 4.5, look.sec);
+      if (rk === 'dragonborn' || rk === 'tiefling') hornPair(c, hy, rk);
+    } else if (cls === 'warrior') {
       if (tier >= 2 || o.hero) {
         cel(c, (p) => {
           p.arc(0, hy - 2, hr + 3, Math.PI, 0);
@@ -421,7 +442,25 @@
 
     // ---- braços e armas ----
     const hand = (x, y) => cel(c, (p) => S.circle(p, x, y, 5), look.skin, { lw: 2.2 });
-    if (cls === 'warrior') {
+    if (o.weapon === 'mace') {
+      line(c, [22, -18, 24, -66], 6, OL);
+      line(c, [22, -18, 24, -66], 3.4, '#8a5a2b');
+      glow(c, 24, -72, 20, 'rgba(255,240,170,0.6)');
+      cel(c, (p) => S.poly(p, [24, -84, 32, -76, 32, -66, 24, -60, 16, -66, 16, -76]), '#ffd23f', { hi: true, lw: 2 });
+      hand(22, -26);
+      cel(c, (p) => S.circle(p, -20, -30, 9), '#ffd23f', { lw: 2 });
+      star(c, -20, -30, 5, '#fff');
+      hand(-18, -22);
+    } else if (o.weapon === 'lute') {
+      cel(c, (p) => S.rrect(p, 6, -62, 6, 34, 3), '#6b4429', { lw: 2 });
+      cel(c, (p) => {
+        S.ellipse(p, 0, -24, 15, 12, -0.5);
+      }, '#d99a4a', { hi: true });
+      cel(c, (p) => S.circle(p, 2, -25, 4), '#3a2414', { lw: 1.5 });
+      line(c, [-6, -18, 10, -58], 1, '#fff');
+      hand(-12, -22);
+      hand(10, -40);
+    } else if (cls === 'warrior') {
       // espada
       const blade = tier >= 5 || o.hero ? '#eaf6ff' : '#d0d8e6';
       if (tier >= 5 || o.hero) glow(c, 26, -54, 22, 'rgba(255,240,170,0.55)');
@@ -481,7 +520,7 @@
       c.strokeStyle = '#ffe680';
       c.stroke();
     }
-    if (o.hero) {
+    if (o.hero && o.headgear !== 'circlet') {
       // coroa de herói
       cel(c, (p) => S.poly(p, [-10, hy - hr - 2, -12, hy - hr - 14, -5, hy - hr - 8, 0, hy - hr - 17, 5, hy - hr - 8, 12, hy - hr - 14, 10, hy - hr - 2]), '#ffd23f', { lw: 2, hi: true });
     }
@@ -1118,6 +1157,12 @@
     const big = type === 'reddragon' ? 1.7 : 1;
     return makeSprite(key, 150 * big, 160 * big, 75 * big, 140 * big, (c) => MONSTER_ART[type](c, frame || 0));
   };
+  MD.commanderSprite = function (cmd) {
+    const C = MD.CMD_CLASSES[cmd.cls];
+    const key = 'c_' + cmd.cls + '_' + cmd.race;
+    return makeSprite(key, 130, 175, 72, 158, (c) => drawHero(c, { cls: C.sprite, tier: 6, race: cmd.race, hero: true, commander: true, look: C.look, headgear: C.headgear, weapon: C.weapon }));
+  };
+
   // versão branca para "flash" de dano
   MD.flashSprite = function (spr) {
     if (spr.flash) return spr.flash;
@@ -1140,7 +1185,7 @@
   // Retrato como dataURL (para telas DOM)
   MD.portrait = function (kind, a, b, c2, size) {
     size = size || 96;
-    const spr = kind === 'hero' ? MD.heroSprite(a, b, c2, true) : kind === 'unit' ? MD.heroSprite(a, b, c2, false) : MD.monsterSprite(a, 0);
+    const spr = kind === 'cmd' ? MD.commanderSprite({ cls: a, race: b }) : kind === 'hero' ? MD.heroSprite(a, b, c2, true) : kind === 'unit' ? MD.heroSprite(a, b, c2, false) : MD.monsterSprite(a, 0);
     const cv = createCanvas(size * 2, size * 2);
     const c = cv.getContext('2d');
     const sc = (size * 2) / Math.max(spr.w, spr.h);

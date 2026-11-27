@@ -152,6 +152,7 @@
     const n = b.stage.num;
     const res = { won, stage: n, gold: 0, heroes: [], emblems: b.emblems, first: false, stars: 0, slotUp: false };
     const slotsBefore = MD.heroSlotsFor(s.cleared);
+    res.cmd = MD.giveCommanderXp(won ? 60 + 15 * n : 25 + 5 * n);
     if (won) {
       res.stars = b.stars();
       res.first = n > s.cleared;
@@ -247,6 +248,10 @@
       }
     }
     if (view.paused) return;
+    if (battle.power && Math.abs(p.x - MD.CMD_POS.x) < 40 && p.y > MD.CMD_POS.y - 110 && p.y < MD.CMD_POS.y + 8) {
+      down = { cmd: true };
+      return;
+    }
     const c = cellAt(p.x, p.y);
     if (c >= 0 && battle.grid[c]) {
       down = { cell: c, x: p.x, y: p.y, moved: false };
@@ -298,6 +303,9 @@
       } else {
         tapCell(down.cell);
       }
+    } else if (down.cmd) {
+      if (battle.power.t > 0) UI.toast(MD.CMD_CLASSES[MD.save.commander.cls].power.name + ': ' + Math.ceil(battle.power.t) + 's');
+      else battle.useCommanderPower();
     } else if (down.empty) {
       popActions.close();
     }

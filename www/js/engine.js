@@ -18,7 +18,8 @@
     return out;
   };
 
-  MD.unitStats = function (u, forge, hero) {
+  MD.unitStats = function (u, forge, hero, mods) {
+    mods = mods || {};
     const C = MD.CLASSES[u.cls];
     const f = MD.forgeMul((forge && forge[u.cls]) || 0);
     let lvl = u.lvl;
@@ -37,6 +38,12 @@
       crit += 0.02 * Math.max(0, MD.mod(at.INT));
       abilityCd = Math.max(8, 22 * (1 - 0.05 * MD.mod(at.SAB)));
     }
+    // bônus do Comandante (perícias, talentos e características de classe)
+    dmg *= 1 + (mods.dmg_all || 0) + (mods['dmg_' + u.cls] || 0);
+    rate *= 1 + (mods.rate_all || 0) + (mods['rate_' + u.cls] || 0);
+    if (u.cls === 'warrior') hp *= 1 + (mods.hp_warrior || 0);
+    crit += (mods.crit_all || 0) + (mods['crit_' + u.cls] || 0);
+    abilityCd *= 1 - (mods.hero_cd || 0);
     return { dmg, rate, hp, crit, abilityCd };
   };
 
@@ -47,10 +54,16 @@
       this.save = save;
       this.stage = MD.buildStage(stageNum);
       this.forge = save.forge;
-      this.gold = 70;
+      const M = (this.mods = MD.commanderMods(save.commander));
+      this.gold = 70 + (M.gold_start || 0);
       this.summonCost = 20;
-      this.castleMax = 20;
-      this.castleHp = 20;
+      this.castleMax = 20 + Math.floor(M.castle_hp || 0);
+      this.castleHp = this.castleMax;
+      this.lucky = M.lucky || 0;
+      this.divine = M.divine || 0;
+      this.buffs = { dmg: 0, rate: 0, t: 0 };
+      this.power = save.commander ? { cd: 30 * (1 - (M.power_cd || 0)), t: 0 } : null;
+      if (this.power && !M.power_ready) this.power.t = this.power.cd * 0.5;
       this.grid = new Array(15).fill(null);
       this.enemies = [];
       this.projs = [];
@@ -70,7 +83,7 @@
       this.kills = 0;
       this.seen = {};
       this.headless = !!opts.headless;
-      this.goldMul = 1;
+      this.goldMul = 1 + (M.gold_kill || 0);
     }
 
     on(fn) {
@@ -100,7 +113,7 @@
       return u;
     }
     refreshUnit(u) {
-      const s = MD.unitStats(u, this.forge, u.hero);
+      const s = MD.unitStats(u, this.forge, u.hero, this.mods);
       u.dmg = s.dmg;
       u.rate = s.rate;
       u.maxHp = s.hp;
@@ -114,6 +127,10 @@
       return out;
     }
 
+    cost() {
+      return Math.max(5, Math.round(this.summonCost * (1 - (this.mods.summon_discount || 0))));
+    }
+
     summon() {
       if (this.state === 'won' || this.state === 'lost') return false;
       const empty = this.emptyCells();
@@ -121,11 +138,11 @@
         this.emit('toast', 'Tabuleiro cheio! Funda 3 iguais.');
         return false;
       }
-      if (this.gold < this.summonCost) {
+      if (this.gold < this.cost()) {
         this.emit('toast', 'Ouro insuficiente');
         return false;
       }
-      this.gold -= this.summonCost;
+      this.gold -= this.cost();
       this.summonCost += 5;
       const idx = empty[Math.floor(Math.random() * empty.length)];
       const cls = MD.CLASS_KEYS[Math.floor(Math.random() * 4)];
@@ -290,8 +307,13 @@
       if (e.hp <= 0) return 0;
       opts = opts || {};
       let d = amount;
-      if (dtype === 'phys') d *= 1 - e.armor * (opts.pen != null ? 1 - opts.pen : 1);
-      else if (dtype === 'magic') d *= 1 - e.mres;
+      const M = this.mods;
+      if (dtype === 'phys') d *= 1 - e.armor * (opts.pen != null ? 1 - opts.pen : 1) * (1 - (M.armor_pen || 0));
+      else if (dtype === 'magic' && !M.ignore_mres) d *= 1 - e.mres;
+      if (M.vs_undead && e.tags.indexOf('undead') >= 0) d *= 1 + M.vs_undead;
+      if (M.vs_beast && e.tags.indexOf('beast') >= 0) d *= 1 + M.vs_beast;
+      if (M.vs_flying && e.flying) d *= 1 + M.vs_flying;
+      if (e.markT > 0) d *= 1 + e.mark;
       d = Math.max(1, d);
       e.hp -= d;
       e.flash = 0.12;
@@ -341,6 +363,8 @@
       }
       this.t += dt;
       this.shake = Math.max(0, this.shake - dt);
+      if (this.buffs.t > 0) this.buffs.t -= dt;
+      if (this.power && this.power.t > 0) this.power.t = Math.max(0, this.power.t - dt);
 
       // ondas
       if (this.state === 'break') {
@@ -362,6 +386,13 @@
       this.enemies = this.enemies.filter((e) => !e.dead);
       this.updateVisual(dt);
 
+      if (this.castleHp <= 0 && this.divine > 0) {
+        this.divine--;
+        this.castleHp = Math.min(this.castleMax, 10);
+        this.effect({ kind: 'ring', x: 270, y: G.GATE_Y, r: 320, color: '#fff3a1', life: 1 });
+        this.text(270, G.GATE_Y - 80, 'INTERVENÇÃO DIVINA!', '#fff3a1', 28);
+        this.emit('ability', 'divine');
+      }
       if (this.castleHp <= 0 && this.state !== 'lost') {
         this.castleHp = 0;
         this.state = 'lost';
@@ -379,8 +410,12 @@
     }
 
     endWave() {
-      const bonus = 12 + this.wave * 4;
+      const bonus = Math.round((12 + this.wave * 4) * (1 + (this.mods.gold_wave || 0)));
       this.gold += bonus;
+      if (this.mods.castle_regen_wave && this.castleHp < this.castleMax) {
+        this.castleHp = Math.min(this.castleMax, this.castleHp + this.mods.castle_regen_wave);
+        this.text(270, G.GATE_Y - 30, '+' + this.mods.castle_regen_wave + ' PV', '#6cff9a', 24);
+      }
       this.emit('waveClear', bonus);
       if (this.wave >= this.stage.waves.length - 1) {
         this.state = 'won';
@@ -410,7 +445,7 @@
             for (const o of this.enemies) {
               if (o.dead || o === e) continue;
               if (Math.hypot(o.x - e.x, o.y - e.y) < 110 && o.hp < o.maxHp) {
-                o.hp = Math.min(o.maxHp, o.hp + o.maxHp * 0.12);
+                o.hp = Math.min(o.maxHp, o.hp + o.maxHp * 0.12 * (1 - (this.mods.enemy_heal_red || 0)));
                 healed = true;
                 this.effect({ kind: 'heal', x: o.x, y: o.y, life: 0.6 });
               }
@@ -434,7 +469,8 @@
           continue;
         }
         e.slow = Math.max(0, e.slow - dt);
-        const spd = e.speed * (e.slow > 0 ? 0.5 : 1);
+        const spd = e.speed * (e.slow > 0 ? 0.5 : 1) * (1 - (this.mods.enemy_slow || 0));
+        if (e.markT > 0) e.markT -= dt;
         const q = queue[e.lane];
         const stopY = G_.GATE_Y - (e.boss ? 40 : 26) - Math.min(q, 6) * 18;
         e.blocked = false;
@@ -445,12 +481,12 @@
             e.blocked = true;
             queue[e.lane]++;
             if (q >= 3) continue; // esperando na fila
-            b.u.hp -= e.atk * dt;
+            b.u.hp -= e.atk * dt * (1 - (this.mods.enemy_dmg_red || 0));
             b.u.hit = 0.1;
             if (Math.random() < dt * 1.4) e.atkAnim = 0.25;
             if (b.u.hp <= 0) {
               b.u.hp = 0;
-              b.u.down = 6;
+              b.u.down = 6 * (1 - (this.mods.ko_time || 0));
               this.effect({ kind: 'ko', x: G_.cellX(b.idx), y: G_.cellY(b.idx), life: 0.8 });
               this.emit('ko');
               blockers[e.lane] = this.blockerFor(e.lane);
@@ -462,10 +498,16 @@
         if (e.flying) e.x = G_.laneX(e.lane) + Math.sin(e.phase * 0.4) * 22;
         if (e.y >= G_.GATE_Y) {
           e.dead = true;
-          this.castleHp -= e.dmg;
+          let ld = Math.max(1, e.dmg - (this.mods.leak_red || 0));
+          if (this.lucky > 0) {
+            this.lucky--;
+            ld = 0;
+            this.text(e.x, G_.GATE_Y - 50, 'SORTE!', '#7af0ff', 24);
+          }
+          this.castleHp -= ld;
           this.shake = Math.max(this.shake, e.boss ? 0.8 : 0.25);
           this.effect({ kind: 'leak', x: e.x, y: G_.GATE_Y, life: 0.5 });
-          this.text(e.x, G_.GATE_Y - 20, '-' + e.dmg, '#ff4f5e', 26);
+          if (ld) this.text(e.x, G_.GATE_Y - 20, '-' + ld, '#ff4f5e', 26);
           this.emit('leak', e);
         }
       }
@@ -496,25 +538,28 @@
         }
         if (u.cls === 'warrior') {
           // regenera quando não está sob ataque
-          if (!u.hit) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.04 * dt);
+          if (!u.hit) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.04 * (1 + (this.mods.warrior_regen || 0)) * dt);
         }
         u.cd -= dt;
         if (u.cd > 0 || !live.length) continue;
+        const bd = 1 + (this.buffs.t > 0 ? this.buffs.dmg : 0);
+        const brate = 1 + (this.buffs.t > 0 ? this.buffs.rate : 0);
+        const UD = u.dmg * bd;
         const ux = G.cellX(i), uy = G.cellY(i);
         const col = i % 5;
         if (u.cls === 'warrior') {
-          const reach = u.lvl >= 3 || u.hero ? 1 : 0;
+          const reach = Math.min(2, (u.lvl >= 3 || u.hero ? 1 : 0) + (this.mods.warrior_reach || 0));
           const targets = live.filter((e) => !e.flying && Math.abs(e.lane - col) <= reach && e.y >= G.GATE_Y - 90);
           if (!targets.length) continue;
           targets.sort((a, b) => b.y - a.y);
-          const n = u.hero ? 4 : u.lvl >= 5 ? 3 : u.lvl >= 3 ? 2 : 1;
+          const n = (u.hero ? 4 : u.lvl >= 5 ? 3 : u.lvl >= 3 ? 2 : 1) + (this.mods.warrior_targets || 0);
           for (let k = 0; k < Math.min(n, targets.length); k++) {
             const e = targets[k];
             const crit = Math.random() < u.crit;
-            this.damage(e, u.dmg * (crit ? 2 : 1), 'phys', { crit });
+            this.damage(e, UD * (crit ? 2 : 1), 'phys', { crit });
             this.effect({ kind: 'slash', x: e.x, y: e.y - 10, life: 0.25, color: MD.TIERS[u.lvl].color, flip: k % 2 });
           }
-          u.cd = 1 / u.rate;
+          u.cd = 1 / (u.rate * brate);
           u.atkAnim = 0.2;
           this.emit('hit', 'warrior');
         } else if (u.cls === 'archer') {
@@ -522,31 +567,31 @@
           const sorted = live.slice().sort((a, b) => b.y - a.y);
           for (let k = 0; k < n; k++) {
             const e = sorted[k % sorted.length];
-            this.projs.push({ kind: 'arrow', x: ux, y: uy - 20, tgt: e, speed: 950, dmg: u.dmg * (e.flying ? 1.6 : 1), dtype: 'phys', crit: u.crit, lvl: u.lvl, delay: k * 0.06 });
+            this.projs.push({ kind: 'arrow', x: ux, y: uy - 20, tgt: e, speed: 950, dmg: UD * (e.flying ? 1.6 : 1), dtype: 'phys', crit: u.crit, lvl: u.lvl, delay: k * 0.06 });
           }
-          u.cd = 1 / u.rate;
+          u.cd = 1 / (u.rate * brate);
           u.atkAnim = 0.15;
           this.emit('shoot', 'archer');
         } else if (u.cls === 'mage') {
           const e = this.frontMost(live);
           if (!e) continue;
-          const splash = MD.CLASSES.mage.splash + 5 * u.lvl;
-          this.projs.push({ kind: 'orb', x: ux, y: uy - 24, tgt: e, speed: 560, dmg: u.dmg, dtype: 'magic', splash, frost: u.lvl >= 4 || (u.hero && u.hero.sub === 'cryo'), lvl: u.lvl, crit: u.crit });
-          u.cd = 1 / u.rate;
+          const splash = (MD.CLASSES.mage.splash + 5 * u.lvl) * (1 + (this.mods.mage_splash || 0));
+          this.projs.push({ kind: 'orb', x: ux, y: uy - 24, tgt: e, speed: 560, dmg: UD, dtype: 'magic', splash, frost: u.lvl >= 4 || (u.hero && u.hero.sub === 'cryo'), lvl: u.lvl, crit: u.crit });
+          u.cd = 1 / (u.rate * brate);
           u.atkAnim = 0.2;
           this.emit('shoot', 'mage');
         } else if (u.cls === 'rogue') {
           const sorted = live.slice().sort((a, b) => a.y - b.y);
-          const n = u.hero ? 3 : u.lvl >= 5 ? 3 : u.lvl >= 3 ? 2 : 1;
+          const n = (u.hero ? 3 : u.lvl >= 5 ? 3 : u.lvl >= 3 ? 2 : 1) + (this.mods.rogue_targets || 0);
           for (let k = 0; k < Math.min(n, sorted.length); k++) {
             const e = sorted[k];
             const crit = Math.random() < u.crit;
-            let d = u.dmg * (crit ? MD.CLASSES.rogue.critMult : 1);
+            let d = UD * (crit ? MD.CLASSES.rogue.critMult : 1);
             if (e.tags.indexOf('caster') >= 0 || e.heal) d *= 1.5;
             this.effect({ kind: 'shadow', x: e.x, y: e.y - 10, sx: ux, sy: uy, life: 0.35 });
             this.damage(e, d, 'phys', { crit, pen: 0.5 });
           }
-          u.cd = 1 / u.rate;
+          u.cd = 1 / (u.rate * brate);
           u.atkAnim = 0.25;
           this.emit('hit', 'rogue');
         }
@@ -586,6 +631,7 @@
             this.effect({ kind: 'boom', x: tgt.x, y: tgt.y - 8, r: p.splash, life: 0.35, frost: p.frost });
           } else {
             this.damage(tgt, p.dmg * (crit ? 2 : 1), p.dtype, { crit });
+            if (p.stun) tgt.stun = Math.max(tgt.stun, p.stun);
             this.effect({ kind: 'spark', x: tgt.x, y: tgt.y - 12, life: 0.2 });
           }
         } else {
@@ -683,6 +729,84 @@
       u.abilityT = u.abilityCd;
       this.emit('ability', sub);
       this.text(ux, uy - 56, MD.SUBCLASSES[u.cls].find((s) => s.key === sub).ability + '!', '#ffd23f', 24);
+      return true;
+    }
+
+    // ----- Poder de Comando -----
+    strongestSoldierDmg() {
+      let m = 10;
+      for (const u of this.grid) if (u) m = Math.max(m, u.dmg);
+      return m;
+    }
+    useCommanderPower() {
+      const P = this.power;
+      if (!P || P.t > 0 || this.state === 'won' || this.state === 'lost') return false;
+      const M = this.mods;
+      const tier = M.tier || 1;
+      const live = this.alive();
+      const cls = M.cls;
+      const CX = MD.CMD_POS.x, CY = MD.CMD_POS.y;
+      const needEnemies = cls === 'mago' || cls === 'ladino' || cls === 'clerigo';
+      if (needEnemies && !live.length) {
+        this.emit('toast', 'Nenhum inimigo à vista');
+        return false;
+      }
+      if (cls === 'guerreiro') {
+        this.buffs = { rate: 0.4 + 0.1 * tier, dmg: tier >= 3 ? 0.1 + 0.1 * tier : 0, t: 5 + tier };
+        this.effect({ kind: 'ring', x: CX, y: CY, r: 320, color: '#ff8a3d', life: 0.8 });
+      } else if (cls === 'bardo') {
+        this.buffs = { dmg: 0.3 + 0.1 * tier, rate: tier >= 3 ? 0.1 * (tier - 1) : 0, t: tier >= 4 ? 12 : 7 + tier };
+        this.effect({ kind: 'notes', x: CX, y: CY, life: 1.2 });
+        this.effect({ kind: 'ring', x: CX, y: CY, r: 320, color: '#ff7ad9', life: 0.8 });
+      } else if (cls === 'paladino') {
+        this.castleHp = Math.min(this.castleMax, this.castleHp + 2 + tier);
+        for (const o of this.grid) if (o && o.cls === 'warrior') {
+          o.hp = o.maxHp;
+          o.down = 0;
+        }
+        if (tier >= 3) {
+          const D = this.strongestSoldierDmg() * (tier >= 4 ? 4 : 2);
+          for (const e of live) this.damage(e, D, 'magic', { crit: tier >= 4 });
+          this.effect({ kind: 'frostall', x: 270, y: 300, life: 0.7, color: '#fff3a1' });
+        }
+        this.effect({ kind: 'ring', x: 270, y: G.GATE_Y + 30, r: 300, color: '#fff3a1', life: 0.8 });
+      } else if (cls === 'clerigo') {
+        const D = this.strongestSoldierDmg();
+        for (const e of live) {
+          const und = e.tags.indexOf('undead') >= 0;
+          if (und) {
+            e.stun = tier >= 3 ? 5 : 3;
+            if (tier >= 2 && !e.boss && e.hp < e.maxHp * (0.25 + 0.1 * tier)) this.damage(e, e.hp + 1, 'true', { crit: true });
+          } else e.slow = 4;
+          if (tier >= 3 && !e.dead) this.damage(e, D * (tier >= 4 ? 4 : 2) * (und ? 2 : 1), 'magic');
+        }
+        this.castleHp = Math.min(this.castleMax, this.castleHp + (tier >= 4 ? 3 : 1));
+        this.effect({ kind: 'frostall', x: 270, y: 300, life: 0.8, color: '#fff3a1' });
+      } else if (cls === 'mago') {
+        const n = [3, 5, 7, 9][tier - 1];
+        const D = this.strongestSoldierDmg() * 3;
+        const casts = tier >= 4 ? 2 : 1;
+        const sorted = live.slice().sort((a, b) => b.hp - a.hp);
+        for (let c = 0; c < casts; c++)
+          for (let k = 0; k < n; k++) {
+            const e = sorted[k % sorted.length];
+            this.projs.push({ kind: 'orb', x: CX, y: CY - 40, tgt: e, speed: 700, dmg: D, dtype: 'magic', lvl: 7, delay: c * 0.6 + k * 0.07, stun: tier >= 3 ? 1 : 0 });
+          }
+      } else if (cls === 'ladino') {
+        const n = [1, 1, 3, 5][tier - 1];
+        const amt = [0.5, 0.65, 0.8, 1][tier - 1];
+        const sorted = live.slice().sort((a, b) => (b.boss ? 1e9 : 0) + b.hp - ((a.boss ? 1e9 : 0) + a.hp));
+        for (const e of sorted.slice(0, n)) {
+          e.mark = amt;
+          e.markT = 10;
+          if (tier >= 4) e.slow = 10;
+          this.effect({ kind: 'x', x: e.x, y: e.y, life: 0.6 });
+        }
+      }
+      P.t = P.cd;
+      this.emit('ability', 'cmd');
+      const C = MD.CMD_CLASSES[cls];
+      this.text(CX, CY - 80, C.power.name + '!', '#ffd23f', 26);
       return true;
     }
 

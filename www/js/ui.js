@@ -101,7 +101,8 @@
     );
     on(el, '[data-play]', () => {
       MD.unlockAudio();
-      UI.hub();
+      if (!MD.save.commander) UI.createCommander();
+      else UI.hub();
     });
     on(el, '[data-help]', () => UI.help());
   };
@@ -114,6 +115,7 @@
         <p><b>Evoluir:</b> junte <b>3 iguais</b> (mesma classe e nível): arraste um sobre o outro ou toque e use “Evoluir”. Eles viram 1 do nível seguinte.</p>
         <p><b>Guerreiro</b> bloqueia a pista da sua coluna e segura os inimigos no portão. <b>Arqueiro</b> e <b>Mago</b> atacam à distância (o mago causa dano mágico em área). <b>Ladino</b> golpeia a <b>linha de fundo</b>: os inimigos mais distantes, como curandeiros.</p>
         <p><b>Fichas de Herói:</b> a cada unidade que chega ao <b>nível 5</b> você ganha um <b>Emblema</b>. Na Guilda, use o emblema para criar a ficha de um herói (raça, subclasse e atributos rolados em 4d6). Heróis entram na batalha pelo botão HERÓI, sobem de nível entre fases e têm uma habilidade especial: toque neles quando o “!” aparecer.</p>
+        <p><b>Comandante:</b> seu personagem principal fica na muralha. Suas <b>perícias</b>, <b>talentos</b> e características de classe (níveis 1 a 20) fortalecem todos os soldados. Toque nele quando o <b>!</b> aparecer para usar o Poder de Comando.</p>
         <p><b>Forja:</b> use o ouro das vitórias para fortalecer cada classe para sempre.</p>
       </div>
       <button class="btn gold" data-ok style="width:100%">Entendi!</button>`,
@@ -125,6 +127,23 @@
   // ============================================================
   // HUB
   // ============================================================
+  function cmdTile() {
+    const c = MD.save.commander;
+    if (!c) return '';
+    const pend = MD.cmdPending(c);
+    const need = MD.cmdXpNext(c.lvl);
+    return `<div class="card tile wide cmdcard" data-go="cmd" style="margin-bottom:14px;min-height:150px;justify-content:flex-start">
+      ${pend ? '<div class="badge">!</div>' : ''}
+      <img src="${img('cmd', c.cls, c.race)}" style="width:130px;height:130px;margin:-10px 0">
+      <div style="text-align:left;flex:1;min-width:0">
+        <div class="s" style="text-align:left;color:var(--gold);font-weight:900">COMANDANTE</div>
+        <div class="t ol-s" style="font-size:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.name)}</div>
+        <div class="s" style="text-align:left">${MD.CMD_CLASSES[c.cls].name} · Nível ${c.lvl} · Prof. +${MD.profBonus(c.lvl)}</div>
+        <div class="xpbar"><div style="width:${c.lvl >= 20 ? 100 : Math.round((c.xp / need) * 100)}%"></div></div>
+        ${pend ? '<div class="s" style="text-align:left;color:var(--gold)">✨ Nova escolha disponível!</div>' : '<div class="s" style="text-align:left">Ficha, perícias e talentos ▶</div>'}
+      </div></div>`;
+  }
+
   UI.hub = function () {
     MD.setMode('menu');
     const s = MD.save;
@@ -138,6 +157,7 @@
         <div class="topbar"><h2 class="ol-s">Mathair</h2>${embPill()}${goldPill()}</div>
         <div class="body">
           ${notice}
+          ${cmdTile()}
           <div class="hub-grid">
             <div class="card tile wide" data-go="map">
               <img src="${img('monster', 'goblin')}" style="width:96px;height:96px">
@@ -174,6 +194,7 @@
       else if (g === 'forge') UI.forge();
       else if (g === 'best') UI.bestiary();
       else if (g === 'opts') UI.options();
+      else if (g === 'cmd') UI.commanderSheet();
     });
   };
 
@@ -716,6 +737,10 @@
     for (const c in res.emblems) {
       rw += `<div class="r"><span class="emb" style="width:34px;height:36px"></span><span>+${res.emblems[c]} Emblema de ${MD.CLASSES[c].name}!</span></div>`;
     }
+    if (res.cmd) {
+      const c = MD.save.commander;
+      rw += `<div class="r"><img src="${img('cmd', c.cls, c.race, null, 48)}"><span>${esc(c.name)}: +${res.cmd.gain} XP${res.cmd.up ? ' · <b style="color:var(--gold)">NÍVEL ' + res.cmd.lvl + '!</b>' : ''}${res.cmd.newFeats.length ? '<br><small style="color:#c9b6ff">Novo: ' + res.cmd.newFeats.join(', ') + '</small>' : ''}</span></div>`;
+    }
     if (res.slotUp) rw += `<div class="r">⭐ Nova vaga de herói desbloqueada!</div>`;
     const hasNext = won && res.stage < MD.TOTAL_STAGES;
     const m = UI.modal(`<h2 class="ol" style="color:${won ? 'var(--gold)' : 'var(--red)'};font-size:44px">${won ? 'VITÓRIA!' : 'DERROTA'}</h2>
@@ -726,6 +751,7 @@
       <div class="col">
         ${hasNext ? '<button class="btn green" data-next>Próxima fase ▶</button>' : ''}
         <div class="row"><button class="btn gray" data-map>Mapa</button><button class="btn" data-again>${won ? 'Repetir' : 'Tentar de novo'}</button></div>
+        ${res.cmd && res.cmd.pending ? '<button class="btn gold tap" data-cmdc>✨ Escolher ' + (res.cmd.pending === 'feat' ? 'talento' : 'especialização') + '</button>' : ''}
         ${Object.keys(res.emblems).length ? '<button class="btn gold" data-guild>Criar ficha na Guilda</button>' : ''}
       </div>`);
     on(m, '[data-next]', () => {
@@ -743,6 +769,10 @@
     on(m, '[data-guild]', () => {
       m.remove();
       actions.guild();
+    });
+    on(m, '[data-cmdc]', (b) => {
+      b.remove();
+      UI.cmdChoice(() => {});
     });
   };
 })();

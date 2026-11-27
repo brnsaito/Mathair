@@ -1,7 +1,7 @@
 // Simulação headless para balancear as fases: node tools/sim.js [runs]
 const vm = require('vm'), fs = require('fs'), path = require('path');
 globalThis.MD = {};
-for (const f of ['data.js', 'engine.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../www/js', f), 'utf8'));
+for (const f of ['data.js', 'commander.js', 'engine.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../www/js', f), 'utf8'));
 const MD = globalThis.MD;
 const runs = +process.argv[2] || 6;
 if (process.env.CURVE) { const [b, g, k] = process.env.CURVE.split(',').map(Number); MD.stageHpMul = (s) => b * Math.pow(1 + g * (s - 1), k); }
@@ -13,6 +13,13 @@ function forgeFor(s) {
   let i = 0;
   while (true) { const c = MD.CLASS_KEYS[i % 4]; const cost = MD.forgeCost(f[c]); if (cost > gold) break; gold -= cost; f[c]++; i++; }
   return f;
+}
+function cmdLvl(s) {
+  // XP estimado do comandante até o estágio s (60+15k por vitória)
+  let xp = 0, l = 1;
+  for (let k = 1; k < s; k++) xp += 60 + 15 * k;
+  while (l < 20 && xp >= MD.cmdXpNext(l)) { xp -= MD.cmdXpNext(l); l++; }
+  return l;
 }
 function heroFor(s) {
   if (process.env.NOHERO) return [];
@@ -29,7 +36,8 @@ function heroFor(s) {
   return hs;
 }
 function play(s) {
-  const save = { forge: forgeFor(s), cleared: s - 1 };
+  const CMDCLS = process.env.CMDCLS || 'bardo';
+  const save = { forge: forgeFor(s), cleared: s - 1, commander: process.env.NOCMD ? null : MD.autoCommander(CMDCLS, cmdLvl(s)) };
   const b = new MD.Battle(s, save, { headless: true });
   const heroes = heroFor(s);
   let t = 0;
@@ -40,7 +48,8 @@ function play(s) {
     }
     let did = true;
     while (did) { did = false; for (let i = 0; i < 15; i++) if (b.canMerge(b.grid[i])) { b.autoMerge(i); did = true; break; } }
-    while (b.gold >= b.summonCost && b.emptyCells().length) b.summon();
+    while (b.gold >= b.cost() && b.emptyCells().length) b.summon();
+    if (b.power && b.power.t <= 0 && b.alive().length > 3) b.useCommanderPower();
     if (!process.env.NOABIL) for (let i = 0; i < 15; i++) if (b.grid[i] && b.grid[i].hero) b.useAbility(i);
     b.update(0.05); t += 0.05;
   }

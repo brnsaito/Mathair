@@ -346,6 +346,9 @@
     const list = b.enemies.slice().sort((a, b2) => a.y - b2.y);
     for (const e of list) drawEnemy(c, e, t);
 
+    // ---------- Comandante na muralha ----------
+    if (b.save.commander) drawCommander(c, b, t);
+
     // ---------- projéteis ----------
     for (const p of b.projs) {
       if (p.delay > 0) continue;
@@ -450,6 +453,38 @@
     }
   }
 
+  function drawCommander(c, b, t) {
+    const cmd = b.save.commander;
+    const P = MD.CMD_POS;
+    const spr = MD.commanderSprite(cmd);
+    const P2 = b.power;
+    const ready = P2 && P2.t <= 0;
+    if (ready) glow(c, P.x, P.y - 40, 58 + Math.sin(t * 5) * 6, 'rgba(255,210,63,0.5)');
+    if (b.buffs.t > 0) glow(c, P.x, P.y - 40, 70, 'rgba(255,122,217,0.45)');
+    MD.drawSprite(c, spr, P.x, P.y + Math.sin(t * 2.4) * 1.5, 0.62);
+    if (!P2) return;
+    // anel de recarga do Poder de Comando
+    const rx = P.x + 34, ry = P.y - 78;
+    const frac = 1 - P2.t / P2.cd;
+    c.beginPath();
+    S.circle(c, rx, ry, 15);
+    c.fillStyle = 'rgba(23,15,44,0.85)';
+    c.fill();
+    c.beginPath();
+    c.moveTo(rx, ry);
+    c.arc(rx, ry, 15, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+    c.closePath();
+    c.fillStyle = ready ? '#ffd23f' : 'rgba(255,210,63,0.6)';
+    c.fill();
+    c.beginPath();
+    S.circle(c, rx, ry, 15);
+    c.lineWidth = 2.4;
+    c.strokeStyle = OL;
+    c.stroke();
+    if (ready) outlinedText(c, '!', rx, ry, 20 * (1 + Math.sin(t * 8) * 0.12), '#fff');
+    else outlinedText(c, String(Math.ceil(P2.t)), rx, ry + 1, 13, '#fff');
+  }
+
   function drawEnemy(c, e, t) {
     const sc = (MD.MONSTER_SCALE[e.type] || 1) * 0.62;
     const flyer = MD.FLYERS[e.type];
@@ -477,6 +512,19 @@
         const a = t * 5 + (k * Math.PI * 2) / 3;
         star(c, e.x + Math.cos(a) * 16, top - 4 + Math.sin(a) * 4, 5, '#ffe680');
       }
+    }
+    if (e.markT > 0) {
+      c.save();
+      c.translate(e.x, top - 18);
+      c.rotate(t * 3);
+      c.beginPath();
+      S.circle(c, 0, 0, 10);
+      c.lineWidth = 3;
+      c.strokeStyle = '#ff4f5e';
+      c.stroke();
+      line(c, [-14, 0, 14, 0], 2, '#ff4f5e');
+      line(c, [0, -14, 0, 14], 2, '#ff4f5e');
+      c.restore();
     }
     if (!e.boss && e.hp < e.maxHp) bar(c, e.x - 20, top - 6, 40, 7, e.hp / e.maxHp, e.heal ? '#6cff9a' : '#ff4f5e');
   }
@@ -593,9 +641,17 @@
         c.fillRect(f.x - 26, 0, 52, f.y + 10);
         break;
       }
+      case 'notes':
+        c.globalAlpha = a;
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2;
+          const d = 30 + k * 160;
+          outlinedText(c, i % 2 ? '♪' : '♫', f.x + Math.cos(ang) * d, f.y - 40 + Math.sin(ang) * d * 0.7, 26, '#ff7ad9');
+        }
+        break;
       case 'frostall':
         c.globalAlpha = a * 0.5;
-        c.fillStyle = '#9fe6ff';
+        c.fillStyle = f.color || '#9fe6ff';
         c.fillRect(0, 0, G.W, G.GATE_Y);
         break;
       case 'beam': {
@@ -639,6 +695,11 @@
     coin(c, 404, 32, 13);
     outlinedText(c, String(b.gold), 424, 33, 24, '#ffd23f', 'left');
 
+    // bônus ativo do Poder de Comando
+    if (b.buffs.t > 0 && b.save.commander) {
+      const nm = MD.CMD_CLASSES[b.save.commander.cls].power.name;
+      outlinedText(c, nm + ' ' + Math.ceil(b.buffs.t) + 's', 270, G.GATE_Y - 16, 16, '#ff9ad9');
+    }
     // chefe
     const boss = b.enemies.find((e) => e.boss && !e.dead);
     if (boss) {
@@ -670,10 +731,10 @@
     const pr = view.pressed;
     button(c, B.pause, 'II', null, '#5a4f80', true, pr === 'pause');
     button(c, B.speed, view.speed + 'x', null, view.speed > 1 ? '#ff8a3d' : '#5a4f80', true, pr === 'speed');
-    const can = b.gold >= b.summonCost && b.emptyCells().length > 0;
+    const can = b.gold >= b.cost() && b.emptyCells().length > 0;
     button(c, B.summon, 'INVOCAR', (c2, x, y) => {
       coin(c2, x - 22, y, 10);
-      outlinedText(c2, String(b.summonCost), x - 8, y + 1, 20, '#ffd23f', 'left');
+      outlinedText(c2, String(b.cost()), x - 8, y + 1, 20, '#ffd23f', 'left');
     }, '#7b5cff', can, pr === 'summon');
     const slots = b.heroSlots - b.deployedHeroes.length;
     const avail = view.heroesAvail;
