@@ -17,9 +17,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
-      - name: Simulação de balanceamento
-        run: node tools/sim.js 2
+      - name: Teste do motor e simulação
+        run: node tools/smoke.js && node tools/sim.js 1
+      - name: Android SDK do runner
+        run: echo "sdk.dir=$ANDROID_HOME" > android/local.properties
       - run: npm ci
       - run: npx cap sync android
       - name: Gerar APK (debug)
