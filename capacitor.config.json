@@ -1,0 +1,6 @@
+{
+  "appId": "com.mathair.mergedefense",
+  "appName": "Crônicas de Mathair",
+  "webDir": "www",
+  "android": { "backgroundColor": "#170f2c" }
+}

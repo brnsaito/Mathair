@@ -1,0 +1,14 @@
+{
+  "name": "Crônicas de Mathair",
+  "short_name": "Mathair",
+  "description": "Tower defense com merge num mundo de fantasia.",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#170f2c",
+  "theme_color": "#170f2c",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
